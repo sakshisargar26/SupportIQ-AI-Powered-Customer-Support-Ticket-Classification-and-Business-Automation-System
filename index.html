@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>SupportIQ - Admin Dashboard</title>
+<style>
+  :root { --urgent:#e11d48; --high:#f97316; --medium:#eab308; --low:#22c55e; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #f4f5f7; color: #1f2937; }
+  header { background: #111827; color: #fff; padding: 20px 32px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: #9ca3af; font-size: 13px; }
+  .container { padding: 24px 32px; }
+  .toolbar { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+  select, button, input { padding: 8px 12px; border-radius: 8px; border: 1px solid #d1d5db; font-size: 14px; }
+  button { background: #111827; color: #fff; border: none; cursor: pointer; }
+  button:hover { background: #374151; }
+  .stats { display: flex; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+  .stat-card { background: #fff; border-radius: 12px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); min-width: 120px; }
+  .stat-card .num { font-size: 24px; font-weight: 700; }
+  .stat-card .lbl { font-size: 12px; color: #6b7280; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  th, td { text-align: left; padding: 10px 14px; font-size: 13px; border-bottom: 1px solid #f0f1f3; vertical-align: top; }
+  th { background: #f9fafb; color: #374151; text-transform: uppercase; font-size: 11px; letter-spacing: 0.04em; }
+  tr:hover { background: #fafafa; }
+  .badge { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; display: inline-block; }
+  .badge.URGENT { background: var(--urgent); }
+  .badge.HIGH { background: var(--high); }
+  .badge.MEDIUM { background: var(--medium); color:#333; }
+  .badge.LOW { background: var(--low); }
+  .msg { max-width: 320px; }
+  .empty { text-align: center; padding: 40px; color: #9ca3af; }
+  .status-select { font-size: 12px; padding: 4px 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SupportIQ — Admin Dashboard</h1>
+  <p>AI-powered customer support ticket monitoring</p>
+</header>
+
+<div class="container">
+  <div class="stats" id="stats"></div>
+
+  <div class="toolbar">
+    <select id="filterPriority">
+      <option value="">All Priorities</option>
+      <option value="URGENT">Urgent</option>
+      <option value="HIGH">High</option>
+      <option value="MEDIUM">Medium</option>
+      <option value="LOW">Low</option>
+    </select>
+    <select id="filterDepartment">
+      <option value="">All Departments</option>
+    </select>
+    <select id="filterStatus">
+      <option value="">All Statuses</option>
+      <option value="OPEN">Open</option>
+      <option value="IN_PROGRESS">In Progress</option>
+      <option value="RESOLVED">Resolved</option>
+    </select>
+    <button onclick="loadTickets()">Refresh</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Ticket ID</th>
+        <th>Customer</th>
+        <th>Message</th>
+        <th>Sentiment</th>
+        <th>Category</th>
+        <th>Priority</th>
+        <th>Department</th>
+        <th>Status</th>
+        <th>Created</th>
+      </tr>
+    </thead>
+    <tbody id="ticketBody">
+      <tr><td colspan="9" class="empty">Loading tickets…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+  // Same-origin API base since the dashboard is served by the same FastAPI app
+  const API_BASE = "";
+
+  async function loadTickets() {
+    const priority = document.getElementById("filterPriority").value;
+    const department = document.getElementById("filterDepartment").value;
+    const status = document.getElementById("filterStatus").value;
+
+    const params = new URLSearchParams();
+    if (priority) params.append("priority", priority);
+    if (department) params.append("department", department);
+    if (status) params.append("status", status);
+
+    const res = await fetch(`${API_BASE}/tickets?${params.toString()}`);
+    const tickets = await res.json();
+    renderStats(tickets);
+    renderTable(tickets);
+    populateDepartments(tickets);
+  }
+
+  function renderStats(tickets) {
+    const total = tickets.length;
+    const urgent = tickets.filter(t => t.priority === "URGENT").length;
+    const open = tickets.filter(t => t.status === "OPEN").length;
+    const negative = tickets.filter(t => t.sentiment_label === "NEGATIVE").length;
+
+    document.getElementById("stats").innerHTML = `
+      <div class="stat-card"><div class="num">${total}</div><div class="lbl">Total Tickets</div></div>
+      <div class="stat-card"><div class="num">${urgent}</div><div class="lbl">Urgent</div></div>
+      <div class="stat-card"><div class="num">${open}</div><div class="lbl">Open</div></div>
+      <div class="stat-card"><div class="num">${negative}</div><div class="lbl">Negative Sentiment</div></div>
+    `;
+  }
+
+  function populateDepartments(tickets) {
+    const select = document.getElementById("filterDepartment");
+    const current = select.value;
+    const depts = [...new Set(tickets.map(t => t.department).filter(Boolean))];
+    select.innerHTML = `<option value="">All Departments</option>` +
+      depts.map(d => `<option value="${d}" ${d === current ? "selected" : ""}>${d}</option>`).join("");
+  }
+
+  function renderTable(tickets) {
+    const body = document.getElementById("ticketBody");
+    if (!tickets.length) {
+      body.innerHTML = `<tr><td colspan="9" class="empty">No tickets found</td></tr>`;
+      return;
+    }
+    body.innerHTML = tickets.map(t => `
+      <tr>
+        <td>${t.id}</td>
+        <td>${t.customer_name || "-"}<br><small>${t.customer_email || ""}</small></td>
+        <td class="msg">${t.message}</td>
+        <td>${t.sentiment_label || "-"} (${t.sentiment_score ?? "-"})</td>
+        <td>${t.category || "-"}</td>
+        <td><span class="badge ${t.priority}">${t.priority || "-"}</span></td>
+        <td>${t.department || "-"}</td>
+        <td>
+          <select class="status-select" onchange="updateStatus('${t.id}', this.value)">
+            <option value="OPEN" ${t.status === "OPEN" ? "selected" : ""}>Open</option>
+            <option value="IN_PROGRESS" ${t.status === "IN_PROGRESS" ? "selected" : ""}>In Progress</option>
+            <option value="RESOLVED" ${t.status === "RESOLVED" ? "selected" : ""}>Resolved</option>
+          </select>
+        </td>
+        <td>${new Date(t.created_at).toLocaleString()}</td>
+      </tr>
+    `).join("");
+  }
+
+  async function updateStatus(ticketId, status) {
+    await fetch(`${API_BASE}/tickets/${ticketId}/status?status=${status}`, { method: "PATCH" });
+    loadTickets();
+  }
+
+  loadTickets();
+  setInterval(loadTickets, 15000); // auto-refresh every 15s
+</script>
+
+</body>
+</html>
